@@ -1,0 +1,28 @@
+cd /datatmp2/joan/aplicacio_llibres/dewarp_net
+
+# 1. Dataset (ya hecho; vuelve a ejecutarlo cuando añadas fotos)
+python make_dataset.py "input_dir" --out "dataset"                   # por defecto ../llibres; acepta otras carpetas
+#    revisa data/teacher_v1/previews/ y apunta las malas en data/teacher_v1/rejected.txt
+python make_dataset.py                    # sin fotos nuevas, solo regenera index.csv con tus rechazos
+python make_splits.py --dataset "dataset"
+python make_splits.py --dataset "dataset" --test-frac 0.15   # ~15% a test (fijo por nombre); o --test-names / --test-groups
+
+# 2. Comprobaciones
+python check_representation.py --dataset "dataset"
+python debug_augment.py --dataset "dataset" --out debug_augment.jpg
+
+# 3. Prueba de sobreajuste (sin EMA: en una prueba tan corta la EMA va muy por detrás)
+python train.py --name overfit8 --subset 8 --no-aug --epochs 150 --samples-per-epoch 400 \
+                --smooth 0 --fold 0 --warmup-epochs 1 --ema-decay 0
+
+# 4. Entrenamiento completo
+python train.py --name "name" --dataset "dataset"
+
+# 5. Curva de datos
+python train.py --name frac25 --train-frac 0.25
+python train.py --name frac50 --train-frac 0.5
+
+python evaluate.py runs/first/best.pt                    # -> runs/first/eval_val/
+python evaluate.py runs/first/best.pt --split train      # si sobreajusta o no aprende
+python evaluate.py runs/first/best.pt --split test       # fotos que ningún entrenamiento ha visto
+python infer.py runs/first/best.pt ../llibres --out out_infer --overlay
