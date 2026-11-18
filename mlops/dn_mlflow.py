@@ -13,7 +13,7 @@ MODEL_NAME = "dewarp_net"
 LONG_KEYS = ("train_names", "val_names")                       # demasiado largas para un param
 CODE = [ROOT / f for f in ("model.py", "bspline.py", "common.py", "data.py", "export_onnx.py")]
 TORCH_REQS = ["torch==2.5.1", "torchvision==0.20.1", "numpy==2.2.6", "scipy==1.15.3",
-              "pandas==2.3.1", "opencv-python-headless==5.0.0.93"]
+              "pandas==2.3.1", "opencv-python-headless==5.1.0.95"]
 
 def setup():
     if not os.environ.get("MLFLOW_TRACKING_URI"):
@@ -91,10 +91,15 @@ def tensor_signature(cfg):
 
 
 def log_torch_model(ckpt_path):
-    """best.pt como modelo MLflow PyTorch, con la normalización dentro (como el ONNX)."""
+    """best.pt como modelo MLflow PyTorch (formato pt2), con la normalización dentro (como el ONNX)."""
+    import torch # type: ignore
     sys.path.insert(0, str(ROOT))
-    from model import load_model # type: ignore
-    from export_onnx import Exported # type: ignore
+    from model import load_model
+    from export_onnx import Exported
     net, cfg = load_model(ckpt_path, "cpu")
-    mlflow.pytorch.log_model(Exported(net).eval(), name="model", signature=tensor_signature(cfg),
+    h, w = cfg["input_size"]
+    mlflow.pytorch.log_model(Exported(net).eval(), name="model",
+                             signature=tensor_signature(cfg),            # pt2 exige TensorSpec explícito
+                             input_example=torch.rand(1, 3, h, w).numpy(),  # y un ejemplo para trazar el grafo
+                             serialization_format="pt2",
                              code_paths=[str(p) for p in CODE], pip_requirements=TORCH_REQS)
