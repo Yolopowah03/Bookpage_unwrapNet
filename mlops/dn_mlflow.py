@@ -1,25 +1,80 @@
+"""Utilidades MLflow para dewarp_net. No importa train.py: solo lee lo que escribe.
+
+Todo se separa por lado de página, que se deduce del sufijo del dataset
+(llibres_dataset_cvc_2_L -> L, ..._R -> R):
+  experimentos   dewarp_net_L, dewarp_net_R   entrenamientos
+                 dewarp_net_datasets          un run por versión de cada dataset
+  modelos        dewarp_net_L, dewarp_net_R   cada uno con su @champion
+"""
+import csv
+import functools
 import hashlib
+import io
 import json
 import os
+import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
-import mlflow # type: ignore
+import mlflow  # type: ignore
+from mlflow import MlflowClient  # type: ignore
 
 ROOT = Path(__file__).resolve().parents[1]                     # .../dewarp_net
 RUNS_DIR = ROOT / "runs"
-MODEL_NAME = "dewarp_net"
+DATA_DIR = ROOT / "data"
+SIDES = ("L", "R")
+DATASETS_EXPERIMENT = "dewarp_net_datasets"
 LONG_KEYS = ("train_names", "val_names")                       # demasiado largas para un param
 CODE = [ROOT / f for f in ("model.py", "bspline.py", "common.py", "data.py", "export_onnx.py")]
 TORCH_REQS = ["torch==2.5.1", "torchvision==0.20.1", "numpy==2.2.6", "scipy==1.15.3",
               "pandas==2.3.1", "opencv-python-headless==5.1.0.95"]
+# carpetas del dataset que entran en la huella; previews/, teacher/ y test/ se derivan de ellas
+DIGEST_DIRS = ("inputs", "labels", "meta")
+DIGEST_FILES = ("index.csv", "splits.json", "rejected.txt")
 
-def setup():
+
+# ---------------------------------------------------------------- lado L / R
+
+def side_of(dataset, strict=True):
+    """'L' o 'R' según el sufijo del nombre del dataset."""
+    m = re.search(r"_([LR])$", Path(str(dataset)).name)
+    if m:
+        return m.group(1)
+    if strict:
+        raise SystemExit(f"El dataset '{Path(str(dataset)).name}' no termina en _L ni en _R: "
+                         "solo se siguen en MLflow los datasets de páginas izquierdas (L) o derechas (R)")
+    return None
+
+
+def side_of_run_dir(run_dir):
+    cfg = json.loads((Path(run_dir) / "config.json").read_text())
+    return side_of(cfg["dataset"])
+
+
+def experiment_name(side):
+    return f"dewarp_net_{side}"
+
+
+def model_name(side):
+    return f"dewarp_net_{side}"
+
+
+def setup(side=None):
+    """Comprueba el servidor y activa el experimento del lado (si se da)."""
     if not os.environ.get("MLFLOW_TRACKING_URI"):
         raise SystemExit("Falta MLFLOW_TRACKING_URI (p.ej. http://mlflow:5000)")
-    return mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME", "dewarp_net"))
+    return mlflow.set_experiment(experiment_name(side)) if side else None
 
+
+def experiment_id(client, name):
+    """Id del experimento `name`, creándolo si no existe (sin tocar el experimento activo)."""
+    exp = client.get_experiment_by_name(name)
+    return exp.experiment_id if exp else client.create_experiment(name)
+
+
+# ---------------------------------------------------------------- utilidades
 
 def git_tags():
     """Commit y si había cambios sin commitear (MLflow solo guarda el hash)."""
@@ -34,24 +89,6 @@ def git_tags():
 
 def dataset_dir(cfg):
     return ROOT / cfg["dataset"]          # absoluto: se queda igual; relativo: respecto a dewarp_net/
-
-
-def dataset_digest(ds):
-    """Huella del dataset: cambia si añades fotos, rechazos o rehaces los splits."""
-    h = hashlib.sha256()
-    for f in ("index.csv", "splits.json", "rejected.txt"):
-        if (ds / f).exists():
-            h.update(f.encode() + (ds / f).read_bytes())
-    return h.hexdigest()[:12]
-
-
-def log_config(cfg):
-    mlflow.log_params({k: json.dumps(v) if isinstance(v, (list, dict)) else v
-                       for k, v in cfg.items() if k not in LONG_KEYS})
-    mlflow.log_dict({k: cfg.get(k, []) for k in LONG_KEYS}, "splits_used.json")
-    ds = dataset_dir(cfg)
-    mlflow.set_tags({"dataset_name": ds.name, "dataset_digest": dataset_digest(ds),
-                     "n_train": len(cfg.get("train_names", [])), "n_val": len(cfg.get("val_names", []))})
 
 
 def numeric(d, prefix=""):
@@ -77,11 +114,161 @@ def run_script(script, args):
     return subprocess.call([sys.executable, str(ROOT / script), *args], cwd=ROOT)
 
 
+# ---------------------------------------------------------------- datasets
+
+def read_index(ds):
+    with open(Path(ds) / "index.csv", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def source_images(ds):
+    """Fotos originales del dataset (columna `source` de index.csv), sin repetir.
+    Las de filas válidas (status ok) siempre; las de filas fallidas solo si el
+    fichero existe (make_dataset.py puede dejar filas 'unreadable image' cuyo
+    source ni siquiera es una foto)."""
+    paths = list(dict.fromkeys(Path(r["source"]) for r in read_index(ds)
+                               if r.get("source") and (r.get("status") == "ok" or Path(r["source"]).is_file())))
+    names = [p.name for p in paths]
+    if len(set(names)) != len(names):
+        raise SystemExit(f"{ds}: hay fotos con el mismo nombre en carpetas distintas")
+    return paths
+
+
+@functools.lru_cache(maxsize=None)
+def _digest(ds_resolved):
+    """Huella del CONTENIDO del dataset y de sus fotos. Las rutas de las fotos
+    (`source`) entran solo por su nombre, así que una copia descargada con
+    fetch_dataset.py (rutas reescritas) tiene la misma huella."""
+    ds = Path(ds_resolved)
+    h = hashlib.sha256()
+
+    def add(tag, data):
+        h.update(tag.encode() + b"\0" + data + b"\0")
+
+    rows = read_index(ds)
+    for r in rows:
+        r["source"] = Path(r.get("source") or "").name
+    add("index.csv", json.dumps(rows, sort_keys=True).encode())
+    for f in DIGEST_FILES[1:]:
+        if (ds / f).exists():
+            add(f, (ds / f).read_bytes())
+    for d in DIGEST_DIRS:
+        for p in sorted((ds / d).rglob("*")):
+            if not p.is_file():
+                continue
+            data = p.read_bytes()
+            if d == "meta" and p.suffix == ".json":
+                meta = json.loads(data)
+                meta["source"] = Path(meta.get("source") or "").name
+                data = json.dumps(meta, sort_keys=True).encode()
+            add(str(p.relative_to(ds)), data)
+    for p in sorted(source_images(ds), key=lambda p: p.name):
+        add("images/" + p.name, p.read_bytes() if p.exists() else b"missing")
+    return h.hexdigest()[:12]
+
+
+def dataset_digest(ds):
+    return _digest(str(Path(ds).resolve()))
+
+
+def dataset_entity(ds):
+    """El dataset como entidad de MLflow (lo que muestra la columna Datasets)."""
+    import pandas as pd # type: ignore
+    import mlflow.data  # type: ignore
+    ds = Path(ds)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        d = mlflow.data.from_pandas(pd.read_csv(ds / "index.csv"), source=str(ds.resolve()),
+                                    name=ds.name, digest=dataset_digest(ds))
+        return d._to_mlflow_entity()
+
+
+def _log_input(client, run_id, ds, context):
+    from mlflow.entities import DatasetInput, InputTag  # type: ignore
+    from mlflow.utils.mlflow_tags import MLFLOW_DATASET_CONTEXT  # type: ignore
+    client.log_inputs(run_id, [DatasetInput(dataset_entity(ds), [InputTag(MLFLOW_DATASET_CONTEXT, context)])])
+
+
+def find_dataset_run(client, name, digest=None):
+    exp = client.get_experiment_by_name(DATASETS_EXPERIMENT)
+    if exp is None:
+        return None
+    flt = f"tags.dataset_name = '{name}' and attributes.status = 'FINISHED'"
+    if digest:
+        flt += f" and tags.dataset_digest = '{digest}'"
+    runs = client.search_runs([exp.experiment_id], flt, order_by=["attributes.start_time DESC"], max_results=1)
+    return runs[0] if runs else None
+
+
+def ensure_dataset_run(ds, client=None, verbose=True):
+    """Run del dataset en dewarp_net_datasets: lo reutiliza si ya existe uno con la
+    misma huella; si no, lo crea y sube la carpeta (dataset/) y las fotos (images/)."""
+    client = client or MlflowClient()
+    ds = Path(ds).resolve()
+    if not (ds / "index.csv").exists():
+        raise SystemExit(f"{ds} no es un dataset (no tiene index.csv)")
+    side = side_of(ds)
+    digest = dataset_digest(ds)
+    found = find_dataset_run(client, ds.name, digest)
+    if found:
+        return found.info.run_id
+
+    rows = read_index(ds)
+    splits = json.loads((ds / "splits.json").read_text()) if (ds / "splits.json").exists() else {}
+    images = source_images(ds)
+    missing = [str(p) for p in images if not p.exists()]
+    if missing:
+        raise SystemExit(f"{ds.name}: faltan {len(missing)} fotos originales, p.ej. {missing[0]}")
+    tags = {"page_side": side, "dataset_name": ds.name, "dataset_digest": digest,
+            "dataset_path": str(ds), "image_dir": ",".join(sorted({str(p.parent) for p in images}))}
+    run = client.create_run(experiment_id(client, DATASETS_EXPERIMENT), run_name=f"{ds.name}@{digest}", tags=tags)
+    rid = run.info.run_id
+    if verbose:
+        print(f"Subiendo dataset {ds.name}@{digest} ({len(images)} fotos) -> run {rid}", flush=True)
+    try:
+        params = {"n_photos": len(rows), "n_ok": sum(r.get("status") == "ok" for r in rows),
+                  "n_images": len(images), "test_frac": splits.get("rule", {}).get("test_frac", 0)}
+        params.update({f"n_{k}": len(v) for k, v in splits.items() if isinstance(v, list)})
+        for k, v in params.items():
+            client.log_param(rid, k, v)
+        client.log_artifacts(rid, str(ds), artifact_path="dataset")
+        for p in images:
+            client.log_artifact(rid, str(p), artifact_path="images")
+        _log_input(client, rid, ds, "dataset")
+    except BaseException:
+        client.set_terminated(rid, "FAILED")     # un run a medias nunca se reutiliza
+        raise
+    client.set_terminated(rid)
+    return rid
+
+
+def link_dataset(run_id, ds, client=None):
+    """Enlaza un run de entrenamiento con su dataset: etiqueta dataset_run_id y
+    entrada 'training' (columna Datasets de la UI)."""
+    client = client or MlflowClient()
+    ds_run = ensure_dataset_run(ds, client)
+    for k, v in {"dataset_run_id": ds_run, "dataset_name": Path(ds).name,
+                 "dataset_digest": dataset_digest(ds), "page_side": side_of(ds)}.items():
+        client.set_tag(run_id, k, v)
+    _log_input(client, run_id, ds, "training")
+    return ds_run
+
+
+def log_config(cfg):
+    mlflow.log_params({k: json.dumps(v) if isinstance(v, (list, dict)) else v
+                       for k, v in cfg.items() if k not in LONG_KEYS})
+    mlflow.log_dict({k: cfg.get(k, []) for k in LONG_KEYS}, "splits_used.json")
+    mlflow.set_tags({"n_train": len(cfg.get("train_names", [])), "n_val": len(cfg.get("val_names", []))})
+    link_dataset(mlflow.active_run().info.run_id, dataset_dir(cfg))
+
+
+# ---------------------------------------------------------------- modelos
+
 def tensor_signature(cfg):
     """Contrato de entrada/salida, el mismo que documenta export_onnx.py."""
     import numpy as np
-    from mlflow.models import ModelSignature # type: ignore
-    from mlflow.types.schema import Schema, TensorSpec # type: ignore
+    from mlflow.models import ModelSignature  # type: ignore
+    from mlflow.types.schema import Schema, TensorSpec  # type: ignore
     h, w = cfg["input_size"]
     kh, kw = cfg["ctrl_grid"]
     f32 = np.dtype(np.float32)
@@ -92,7 +279,7 @@ def tensor_signature(cfg):
 
 def log_torch_model(ckpt_path):
     """best.pt como modelo MLflow PyTorch (formato pt2), con la normalización dentro (como el ONNX)."""
-    import torch # type: ignore
+    import torch  # type: ignore
     sys.path.insert(0, str(ROOT))
     from model import load_model
     from export_onnx import Exported

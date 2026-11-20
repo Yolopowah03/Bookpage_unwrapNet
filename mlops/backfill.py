@@ -1,8 +1,9 @@
 """Sube a MLflow los runs/ antiguos sin reentrenar. Idempotente: salta los que ya
-tienen mlflow_run_id.txt.
+tienen mlflow_run_id.txt. Cada run va al experimento de su lado (dewarp_net_L /
+dewarp_net_R); los entrenados con datasets sin sufijo _L / _R se saltan.
 
   python mlops/backfill.py                        # todos
-  python mlops/backfill.py llibres_dataset_cvc_2 --with-model
+  python mlops/backfill.py llibres_dataset_cvc_2_L --with-model
 """
 import argparse
 import csv
@@ -20,16 +21,23 @@ def chunks(xs, n):
         yield xs[i:i + n]
 
 
-def backfill(client, exp_id, run_dir, with_model):
+def backfill(client, run_dir, with_model):
     cfg = json.loads((run_dir / "config.json").read_text())
+    side = dm.side_of(cfg["dataset"])
     t_start = int((run_dir / "config.json").stat().st_mtime * 1000)    # fechas reales del run
     t_end = int((run_dir / "log.csv").stat().st_mtime * 1000)
     ds = dm.dataset_dir(cfg)
+    exp_id = dm.experiment_id(client, dm.experiment_name(side))
     run = client.create_run(exp_id, start_time=t_start, tags={
-        "mlflow.runName": run_dir.name, "backfill": "true", "dataset_name": ds.name,
-        "dataset_digest_now": dm.dataset_digest(ds) if ds.exists() else "missing",
+        "mlflow.runName": run_dir.name, "backfill": "true", "page_side": side,
+        # la huella es la del dataset de HOY: puede no ser la del día del entrenamiento
+        "dataset_linked_late": "true",
         "n_train": str(len(cfg.get("train_names", []))), "n_val": str(len(cfg.get("val_names", [])))})
     rid = run.info.run_id
+    if ds.exists():
+        dm.link_dataset(rid, ds, client)
+    else:
+        client.set_tag(rid, "dataset_name", ds.name)
 
     params = [Param(k, json.dumps(v) if isinstance(v, (list, dict)) else str(v))
               for k, v in cfg.items() if k not in dm.LONG_KEYS]
@@ -71,17 +79,20 @@ def main():
     ap.add_argument("names", nargs="*")
     ap.add_argument("--with-model", action="store_true", help="también como modelo MLflow PyTorch")
     a = ap.parse_args()
-    exp = dm.setup()
+    dm.setup()
     client = MlflowClient()
     names = a.names or sorted(p.name for p in dm.RUNS_DIR.iterdir() if (p / "config.json").exists())
     for n in names:
         d = dm.RUNS_DIR / n
-        if (d / "mlflow_run_id.txt").exists():
+        side = dm.side_of(json.loads((d / "config.json").read_text())["dataset"], strict=False)
+        if side is None:
+            print("dataset sin _L/_R, se salta:", n)
+        elif (d / "mlflow_run_id.txt").exists():
             print("ya subido:", n)
         elif not (d / "best.pt").exists():
             print("sin best.pt, se salta:", n)
         else:
-            print(n, "->", backfill(client, exp.experiment_id, d, a.with_model))
+            print(n, f"({side}) ->", backfill(client, d, a.with_model))
 
 
 if __name__ == "__main__":

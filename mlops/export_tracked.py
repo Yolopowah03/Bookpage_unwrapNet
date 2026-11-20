@@ -1,26 +1,28 @@
 """Ejecuta export_onnx.py SIN modificarlo y guarda el ONNX como modelo MLflow.
 
-  python mlops/export_tracked.py runs/cvc2_mlflow/best.pt --register
+  python mlops/export_tracked.py runs/cvc2_L_mlflow/best.pt --register
+
+Con --register crea una versión nueva del modelo de su lado: dewarp_net_L o dewarp_net_R.
 """
 import argparse
 import json
-from pathlib import Path
 
-import mlflow # type: ignore
-import onnx # type: ignore
+import mlflow  # type: ignore
+import onnx  # type: ignore
 
-import dn_mlflow as dm # type: ignore
+import dn_mlflow as dm  # type: ignore
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ckpt")
     ap.add_argument("--opset", type=int, default=17)
-    ap.add_argument("--register", action="store_true", help=f"crea una versión nueva de '{dm.MODEL_NAME}'")
+    ap.add_argument("--register", action="store_true", help="crea una versión nueva de dewarp_net_L / dewarp_net_R")
     a = ap.parse_args()
     ckpt = (dm.ROOT / a.ckpt).resolve()
 
-    dm.setup()
+    side = dm.side_of_run_dir(ckpt.parent)
+    dm.setup(side)
     run_id = dm.load_run_id(ckpt.parent)
     rc = dm.run_script("export_onnx.py", [str(ckpt), "--opset", str(a.opset)])
     if rc != 0:
@@ -35,8 +37,10 @@ def main():
         mi = mlflow.onnx.log_model(onnx.load(str(onnx_path)), name="model_onnx",
                                    signature=dm.tensor_signature(cfg),
                                    pip_requirements=["onnx==1.17.0", "onnxruntime==1.23.2", "numpy==2.2.6"],
-                                   registered_model_name=dm.MODEL_NAME if a.register else None)
+                                   registered_model_name=dm.model_name(side) if a.register else None)
     print(mi.model_uri)
+    if a.register:
+        print(f"registrado en {dm.model_name(side)} v{mi.registered_model_version}")
 
 
 if __name__ == "__main__":

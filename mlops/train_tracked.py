@@ -1,6 +1,9 @@
 """Entrena con train.py SIN modificarlo y refleja runs/<name>/ en un run de MLflow.
 
-  python mlops/train_tracked.py --name cvc2_mlflow --dataset data/llibres_dataset_cvc_2 [args de train.py]
+  python mlops/train_tracked.py --name cvc2_L_v2 --dataset data/llibres_dataset_cvc_2_L [args de train.py]
+
+El lado (L/R) sale del sufijo del dataset: el run va al experimento dewarp_net_L
+o dewarp_net_R y queda enlazado al run del dataset en dewarp_net_datasets.
 """
 import argparse
 import csv
@@ -31,11 +34,14 @@ def read_new_rows(log_csv, already, t0):
 def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--name", required=True)
+    ap.add_argument("--dataset", default="data/llibres_dataset")   # el default de train.py (sin lado)
     known, _ = ap.parse_known_args()
     train_args = sys.argv[1:]                       # se pasan a train.py tal cual
     run_dir = dm.RUNS_DIR / known.name
 
-    dm.setup()
+    side = dm.side_of(known.dataset)                # para antes de entrenar si no es _L / _R
+    dm.setup(side)
+    dm.ensure_dataset_run(dm.ROOT / known.dataset)  # sube el dataset ahora si es una versión nueva
     with mlflow.start_run(run_name=known.name) as active:
         run_dir.mkdir(parents=True, exist_ok=True)
         dm.save_run_id(run_dir, active.info.run_id)

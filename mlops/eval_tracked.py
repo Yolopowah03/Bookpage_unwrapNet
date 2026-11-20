@@ -1,6 +1,6 @@
 """Ejecuta evaluate.py SIN modificarlo y sube su resultado al run del checkpoint.
 
-  python mlops/eval_tracked.py runs/cvc2_mlflow/best.pt --split test [args de evaluate.py]
+  python mlops/eval_tracked.py runs/cvc2_L_mlflow/best.pt --split test [args de evaluate.py]
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ def main():
     ckpt = (dm.ROOT / a.ckpt).resolve()
     args = [str(ckpt) if x == a.ckpt else x for x in sys.argv[1:]]
 
-    dm.setup()
+    dm.setup(dm.side_of_run_dir(ckpt.parent))
     run_id = dm.load_run_id(ckpt.parent)
     rc = dm.run_script("evaluate.py", args)
     if rc != 0:

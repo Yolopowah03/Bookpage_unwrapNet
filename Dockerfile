@@ -9,5 +9,5 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 COPY . .
 ARG GIT_COMMIT=""
-ENV GIT_COMMIT=$GIT_COMMIT PYTHONUNBUFFERED=1 MLFLOW_EXPERIMENT_NAME=dewarp_net
+ENV GIT_COMMIT=$GIT_COMMIT PYTHONUNBUFFERED=1
 ENTRYPOINT ["python", "mlops/train_tracked.py"]
