@@ -1,0 +1,5 @@
+# Para evaluar (evaluate.py usa el teacher: App_llibres_claude_modificada_desktop/app_linux_pt.py).
+# craft-text-detector 0.4.3 se instala aparte con --no-deps: declara opencv-python<4.5.4.62,
+# incompatible con ultralytics y numpy 2, y evaluate.py no usa CRAFT (solo se importa).
+ultralytics==8.4.153
+gdown==5.2.0

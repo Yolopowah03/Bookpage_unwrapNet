@@ -9,6 +9,7 @@ import json
 
 import mlflow  # type: ignore
 import onnx  # type: ignore
+from mlflow import MlflowClient  # type: ignore
 
 import dn_mlflow as dm  # type: ignore
 
@@ -41,6 +42,10 @@ def main():
     print(mi.model_uri)
     if a.register:
         print(f"registrado en {dm.model_name(side)} v{mi.registered_model_version}")
+        parent = MlflowClient().get_run(run_id).data.tags.get("dataset_run_id")
+        if parent:   # la versión de dataset anota qué modelos salieron de ella
+            dm.add_model_version(parent, side, mi.registered_model_version)
+    return mi
 
 
 if __name__ == "__main__":

@@ -1,10 +1,15 @@
 """Utilidades MLflow para dewarp_net. No importa train.py: solo lee lo que escribe.
 
 Todo se separa por lado de página, que se deduce del sufijo del dataset
-(llibres_dataset_cvc_2_L -> L, ..._R -> R):
-  experimentos   dewarp_net_L, dewarp_net_R   entrenamientos
-                 dewarp_net_datasets          un run por versión de cada dataset
-  modelos        dewarp_net_L, dewarp_net_R   cada uno con su @champion
+(llibres_dataset_cvc_2_L -> L, ..._R -> R). Solo hay dos experimentos:
+
+  dewarp_net_L / dewarp_net_R
+    <dataset>@<huella>          run padre (run_type=dataset): una versión del
+    │                           dataset, con dataset/ e images/ como artefactos
+    ├── <entrenamiento>         runs hijos (run_type=training): métricas,
+    └── <entrenamiento>         evaluación y modelos
+  pestaña Datasets              copia de cada versión (una fila por foto)
+  modelos registrados           dewarp_net_L, dewarp_net_R, cada uno con su @champion
 """
 import csv
 import functools
@@ -25,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]                     # .../dewarp_net
 RUNS_DIR = ROOT / "runs"
 DATA_DIR = ROOT / "data"
 SIDES = ("L", "R")
-DATASETS_EXPERIMENT = "dewarp_net_datasets"
+RUN_TYPE = "run_type"                                          # etiqueta: "dataset" o "training"
 LONG_KEYS = ("train_names", "val_names")                       # demasiado largas para un param
 CODE = [ROOT / f for f in ("model.py", "bspline.py", "common.py", "data.py", "export_onnx.py")]
 TORCH_REQS = ["torch==2.5.1", "torchvision==0.20.1", "numpy==2.2.6", "scipy==1.15.3",
@@ -189,20 +194,49 @@ def _log_input(client, run_id, ds, context):
     client.log_inputs(run_id, [DatasetInput(dataset_entity(ds), [InputTag(MLFLOW_DATASET_CONTEXT, context)])])
 
 
-def find_dataset_run(client, name, digest=None):
-    exp = client.get_experiment_by_name(DATASETS_EXPERIMENT)
+def _side_experiment(client, side):
+    return client.get_experiment_by_name(experiment_name(side))
+
+
+def latest_dataset(client, side, name=None, digest=None):
+    """Run padre de una versión de dataset del lado `side`: la más reciente, o la
+    de `name` (y `digest`) si se dan. None si no hay ninguna."""
+    if name and side_of(name) != side:
+        raise SystemExit(f"{name} no es un dataset del lado {side}")
+    exp = _side_experiment(client, side)
     if exp is None:
         return None
-    flt = f"tags.dataset_name = '{name}' and attributes.status = 'FINISHED'"
+    flt = f"tags.{RUN_TYPE} = 'dataset' and attributes.status = 'FINISHED'"
+    if name:
+        flt += f" and tags.dataset_name = '{name}'"
     if digest:
         flt += f" and tags.dataset_digest = '{digest}'"
     runs = client.search_runs([exp.experiment_id], flt, order_by=["attributes.start_time DESC"], max_results=1)
     return runs[0] if runs else None
 
 
+def find_dataset_run(client, name, digest=None):
+    return latest_dataset(client, side_of(name), name, digest)
+
+
+def _upload_dataset_files(client, rid, ds, images):
+    """dataset/ = la carpeta procesada (sin una images/ de una copia descargada),
+    images/ = las fotos originales."""
+    for p in sorted(ds.iterdir()):
+        if p.name == "images":
+            continue
+        if p.is_dir():
+            client.log_artifacts(rid, str(p), artifact_path=f"dataset/{p.name}")
+        else:
+            client.log_artifact(rid, str(p), artifact_path="dataset")
+    for p in images:
+        client.log_artifact(rid, str(p), artifact_path="images")
+
+
 def ensure_dataset_run(ds, client=None, verbose=True):
-    """Run del dataset en dewarp_net_datasets: lo reutiliza si ya existe uno con la
-    misma huella; si no, lo crea y sube la carpeta (dataset/) y las fotos (images/)."""
+    """Run padre de la versión del dataset en dewarp_net_L / dewarp_net_R: lo
+    reutiliza si ya hay uno con la misma huella; si no, lo crea, sube la carpeta
+    (dataset/) y las fotos (images/) y hace la copia en la pestaña Datasets."""
     client = client or MlflowClient()
     ds = Path(ds).resolve()
     if not (ds / "index.csv").exists():
@@ -211,6 +245,8 @@ def ensure_dataset_run(ds, client=None, verbose=True):
     digest = dataset_digest(ds)
     found = find_dataset_run(client, ds.name, digest)
     if found:
+        if verbose:
+            print(f"{ds.name}@{digest} ya está en {experiment_name(side)} (run {found.info.run_id})", flush=True)
         return found.info.run_id
 
     rows = read_index(ds)
@@ -219,35 +255,94 @@ def ensure_dataset_run(ds, client=None, verbose=True):
     missing = [str(p) for p in images if not p.exists()]
     if missing:
         raise SystemExit(f"{ds.name}: faltan {len(missing)} fotos originales, p.ej. {missing[0]}")
-    tags = {"page_side": side, "dataset_name": ds.name, "dataset_digest": digest,
+    tags = {RUN_TYPE: "dataset", "page_side": side, "dataset_name": ds.name, "dataset_digest": digest,
             "dataset_path": str(ds), "image_dir": ",".join(sorted({str(p.parent) for p in images}))}
-    run = client.create_run(experiment_id(client, DATASETS_EXPERIMENT), run_name=f"{ds.name}@{digest}", tags=tags)
+    run = client.create_run(experiment_id(client, experiment_name(side)), run_name=f"{ds.name}@{digest}", tags=tags)
     rid = run.info.run_id
     if verbose:
-        print(f"Subiendo dataset {ds.name}@{digest} ({len(images)} fotos) -> run {rid}", flush=True)
+        print(f"Subiendo {ds.name}@{digest} ({len(images)} fotos) a {experiment_name(side)} -> run {rid}", flush=True)
     try:
         params = {"n_photos": len(rows), "n_ok": sum(r.get("status") == "ok" for r in rows),
                   "n_images": len(images), "test_frac": splits.get("rule", {}).get("test_frac", 0)}
         params.update({f"n_{k}": len(v) for k, v in splits.items() if isinstance(v, list)})
         for k, v in params.items():
             client.log_param(rid, k, v)
-        client.log_artifacts(rid, str(ds), artifact_path="dataset")
-        for p in images:
-            client.log_artifact(rid, str(p), artifact_path="images")
+        _upload_dataset_files(client, rid, ds, images)
         _log_input(client, rid, ds, "dataset")
     except BaseException:
         client.set_terminated(rid, "FAILED")     # un run a medias nunca se reutiliza
         raise
     client.set_terminated(rid)
+    mirror_eval_dataset(ds, rid, client)
     return rid
 
 
-def link_dataset(run_id, ds, client=None):
-    """Enlaza un run de entrenamiento con su dataset: etiqueta dataset_run_id y
-    entrada 'training' (columna Datasets de la UI)."""
+def mirror_eval_dataset(ds, parent_run_id, client=None):
+    """Copia de la versión en la pestaña Datasets del experimento (un 'evaluation
+    dataset' de MLflow, con una fila por foto). Es solo una vista: si falla se
+    avisa y se sigue. Devuelve su dataset_id."""
     client = client or MlflowClient()
-    ds_run = ensure_dataset_run(ds, client)
-    for k, v in {"dataset_run_id": ds_run, "dataset_name": Path(ds).name,
+    ds = Path(ds)
+    try:
+        import mlflow.genai.datasets as gd  # type: ignore
+        side, digest = side_of(ds), dataset_digest(ds)
+        name = f"{ds.name}@{digest}"
+        exp_id = experiment_id(client, experiment_name(side))
+        found = gd.search_datasets(experiment_ids=[exp_id], filter_string=f"name = '{name}'")
+        if found:
+            eid = found[0].dataset_id
+        else:
+            splits = json.loads((ds / "splits.json").read_text()) if (ds / "splits.json").exists() else {}
+            split_of = {n: k for k, v in splits.items() if isinstance(v, list) for n in v}
+            uploaded = {p.name for p in source_images(ds)}
+            records = []
+            for r in read_index(ds):
+                img = Path(r.get("source") or "").name
+                inputs = {"photo": r["name"]}
+                if img in uploaded:
+                    inputs["image"] = f"runs:/{parent_run_id}/images/{img}"
+                records.append({"inputs": inputs, "expectations": {
+                    "split": split_of.get(r["name"], "-"), "status": r.get("status", ""),
+                    "reason": r.get("reason", ""), "group": r.get("group", ""),
+                    "out_w": r.get("out_w", ""), "out_h": r.get("out_h", "")}})
+            e = gd.create_dataset(name=name, experiment_id=exp_id, tags={
+                "page_side": side, "dataset_name": ds.name, "dataset_digest": digest,
+                "dataset_run_id": parent_run_id})
+            e.merge_records(records)
+            eid = e.dataset_id
+        client.set_tag(parent_run_id, "eval_dataset_id", eid)
+        return eid
+    except Exception as ex:  # noqa: BLE001
+        print(f"Aviso: no se pudo crear la copia en la pestaña Datasets ({type(ex).__name__}: {ex})", flush=True)
+        return None
+
+
+def add_model_version(parent_run_id, side, version, client=None):
+    """Anota 'dewarp_net_<side> v<N>' en la versión de dataset con la que se entrenó
+    (etiqueta model_versions del run padre y de su copia en Datasets)."""
+    client = client or MlflowClient()
+    label = f"{model_name(side)} v{version}"
+    tags = client.get_run(parent_run_id).data.tags
+    labels = [x for x in tags.get("model_versions", "").split(", ") if x]
+    if label not in labels:
+        labels.append(label)
+    value = ", ".join(labels)
+    client.set_tag(parent_run_id, "model_versions", value)
+    if tags.get("eval_dataset_id"):
+        try:
+            import mlflow.genai.datasets as gd  # type: ignore
+            gd.set_dataset_tags(tags["eval_dataset_id"], {"model_versions": value})
+        except Exception as ex:  # noqa: BLE001
+            print(f"Aviso: no se pudo etiquetar la copia en Datasets ({type(ex).__name__}: {ex})", flush=True)
+    return value
+
+
+def link_dataset(run_id, ds, client=None):
+    """Enlaza un run de entrenamiento con su versión de dataset: etiquetas
+    (dataset_run_id = el run padre) y entrada 'training' (columna Datasets)."""
+    client = client or MlflowClient()
+    ds_run = ensure_dataset_run(ds, client, verbose=False)
+    for k, v in {"dataset_run_id": ds_run, "dataset_name": Path(ds).name, RUN_TYPE: "training",
                  "dataset_digest": dataset_digest(ds), "page_side": side_of(ds)}.items():
         client.set_tag(run_id, k, v)
     _log_input(client, run_id, ds, "training")

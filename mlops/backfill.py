@@ -34,8 +34,8 @@ def backfill(client, run_dir, with_model):
         "dataset_linked_late": "true",
         "n_train": str(len(cfg.get("train_names", []))), "n_val": str(len(cfg.get("val_names", [])))})
     rid = run.info.run_id
-    if ds.exists():
-        dm.link_dataset(rid, ds, client)
+    if ds.exists():   # cuelga del run padre de su versión de dataset
+        client.set_tag(rid, "mlflow.parentRunId", dm.link_dataset(rid, ds, client))
     else:
         client.set_tag(rid, "dataset_name", ds.name)
 
