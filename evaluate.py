@@ -1,4 +1,4 @@
-"""Measures a trained DewarpNet against the teacher on a split of the dataset.
+"""Measures a trained BookpageUnwrapNet against the teacher on a split of the dataset.
 
   python evaluate.py runs/first/best.pt                 # validation split
   python evaluate.py runs/first/best.pt --split train   # how well it fits what it saw

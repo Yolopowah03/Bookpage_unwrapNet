@@ -1,4 +1,4 @@
-# dewarp-mlops: sube datasets a MLflow y entrena + evalúa + registra (mlops/pipeline.py).
+# bookpage-unwrap-mlops: sube datasets a MLflow y entrena + evalúa + registra (mlops/pipeline.py).
 # Lánzala con mlops/docker_run.sh, que pone los montajes (teacher, runs/) y la red.
 FROM python:3.10-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git libgl1 libglib2.0-0 \

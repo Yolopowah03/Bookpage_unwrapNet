@@ -1,4 +1,4 @@
-"""Trains DewarpNet on the teacher's labels.
+"""Trains BookpageUnwrapNet on the teacher's labels.
 
   python train.py --name first                     # full run
   python train.py --name overfit --subset 8 --no-aug --epochs 60 --smooth 0 --fold 0
@@ -29,7 +29,7 @@ from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn  # noqa: E
 
 from common import DEFAULT_DATASET, LABEL_GRID, RUNS_DIR  # noqa: E402
 from data import AUG, IMAGENET_MEAN, IMAGENET_STD, DewarpDataset, INPUT_SIZE, Sample, load_split  # noqa: E402
-from model import DewarpNet  # noqa: E402
+from model import BookpageUnwrapNet  # noqa: E402
 
 CONFIG = dict(
     backbone="resnet18",
@@ -208,7 +208,7 @@ def main():
     val_dl = torch.utils.data.DataLoader(val_ds, batch_size=cfg["batch_size"], shuffle=False,
                                          num_workers=min(4, cfg["num_workers"]), pin_memory=True)
 
-    model = DewarpNet(cfg["backbone"], tuple(cfg["ctrl_grid"]), LABEL_GRID).to(device)
+    model = BookpageUnwrapNet(cfg["backbone"], tuple(cfg["ctrl_grid"]), LABEL_GRID).to(device)
     # the size head starts at the training mean, not at a size of 1
     mean_size = np.mean([np.log(s.out_size / (s.crop_size - 1)) for s in train_ds.samples], axis=0)
     with torch.no_grad():

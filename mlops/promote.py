@@ -1,4 +1,4 @@
-"""Pone un alias (@champion por defecto) a una versión de dewarp_net_L o dewarp_net_R, solo si mejora.
+"""Pone un alias (@champion por defecto) a una versión de bookpage_unwrapNet_L o bookpage_unwrapNet_R, solo si mejora.
 
   python mlops/promote.py --side L                      # la mejor versión según test/epe_refined
   python mlops/promote.py --side R --metric val/epe_refined

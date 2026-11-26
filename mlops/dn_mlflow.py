@@ -1,15 +1,15 @@
-"""Utilidades MLflow para dewarp_net. No importa train.py: solo lee lo que escribe.
+"""Utilidades MLflow para bookpage_unwrapNet. No importa train.py: solo lee lo que escribe.
 
 Todo se separa por lado de página, que se deduce del sufijo del dataset
 (llibres_dataset_cvc_2_L -> L, ..._R -> R). Solo hay dos experimentos:
 
-  dewarp_net_L / dewarp_net_R
+  bookpage_unwrapNet_L / bookpage_unwrapNet_R
     <dataset>@<huella>          run padre (run_type=dataset): una versión del
     │                           dataset, con dataset/ e images/ como artefactos
     ├── <entrenamiento>         runs hijos (run_type=training): métricas,
     └── <entrenamiento>         evaluación y modelos
   pestaña Datasets              copia de cada versión (una fila por foto)
-  modelos registrados           dewarp_net_L, dewarp_net_R, cada uno con su @champion
+  modelos registrados           bookpage_unwrapNet_L, bookpage_unwrapNet_R, cada uno con su @champion
 """
 import csv
 import functools
@@ -26,7 +26,7 @@ from pathlib import Path
 import mlflow  # type: ignore
 from mlflow import MlflowClient  # type: ignore
 
-ROOT = Path(__file__).resolve().parents[1]                     # .../dewarp_net
+ROOT = Path(__file__).resolve().parents[1]                     # .../bookpage_unwrapNet
 RUNS_DIR = ROOT / "runs"
 DATA_DIR = ROOT / "data"
 SIDES = ("L", "R")
@@ -59,11 +59,11 @@ def side_of_run_dir(run_dir):
 
 
 def experiment_name(side):
-    return f"dewarp_net_{side}"
+    return f"bookpage_unwrapNet_{side}"
 
 
 def model_name(side):
-    return f"dewarp_net_{side}"
+    return f"bookpage_unwrapNet_{side}"
 
 
 def setup(side=None):
@@ -93,7 +93,7 @@ def git_tags():
 
 
 def dataset_dir(cfg):
-    return ROOT / cfg["dataset"]          # absoluto: se queda igual; relativo: respecto a dewarp_net/
+    return ROOT / cfg["dataset"]          # absoluto: se queda igual; relativo: respecto a bookpage_unwrapNet/
 
 
 def numeric(d, prefix=""):
@@ -115,7 +115,7 @@ def load_run_id(run_dir):
 
 
 def run_script(script, args):
-    """Ejecuta un script ORIGINAL de dewarp_net tal cual."""
+    """Ejecuta un script ORIGINAL de bookpage_unwrapNet tal cual."""
     return subprocess.call([sys.executable, str(ROOT / script), *args], cwd=ROOT)
 
 
@@ -234,7 +234,7 @@ def _upload_dataset_files(client, rid, ds, images):
 
 
 def ensure_dataset_run(ds, client=None, verbose=True):
-    """Run padre de la versión del dataset en dewarp_net_L / dewarp_net_R: lo
+    """Run padre de la versión del dataset en bookpage_unwrapNet_L / bookpage_unwrapNet_R: lo
     reutiliza si ya hay uno con la misma huella; si no, lo crea, sube la carpeta
     (dataset/) y las fotos (images/) y hace la copia en la pestaña Datasets."""
     client = client or MlflowClient()
@@ -318,7 +318,7 @@ def mirror_eval_dataset(ds, parent_run_id, client=None):
 
 
 def add_model_version(parent_run_id, side, version, client=None):
-    """Anota 'dewarp_net_<side> v<N>' en la versión de dataset con la que se entrenó
+    """Anota 'bookpage_unwrapNet_<side> v<N>' en la versión de dataset con la que se entrenó
     (etiqueta model_versions del run padre y de su copia en Datasets)."""
     client = client or MlflowClient()
     label = f"{model_name(side)} v{version}"

@@ -1,4 +1,4 @@
-"""Paths and conventions shared by every dewarp_net script.
+"""Paths and conventions shared by every bookpage_unwrapNet script.
 
 Coordinates. A map tells, for each point of the flat page, where it is in the
 photo. In the dataset it is stored in px of the original photo (pixel centres
@@ -36,7 +36,7 @@ def from_norm(xn, lo, hi):
     return lo + (np.asarray(xn, dtype=np.float64) + 1.0) * 0.5 * (hi - 1 - lo)
 
 
-CV_THREADS = 16   # OpenCV threads for dewarp_net's own resize/remap (see restore_cv_threads)
+CV_THREADS = 16   # OpenCV threads for bookpage_unwrapNet's own resize/remap (see restore_cv_threads)
 
 
 def restore_cv_threads(n=CV_THREADS):

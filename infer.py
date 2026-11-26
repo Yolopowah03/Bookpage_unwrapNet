@@ -1,4 +1,4 @@
-"""Flattens photos with a trained DewarpNet.
+"""Flattens photos with a trained BookpageUnwrapNet.
 
   python infer.py runs/first/best.pt ../llibres/20260115_171430.jpg --out out_infer
   python infer.py runs/first/best.pt ../llibres --out out_infer --overlay

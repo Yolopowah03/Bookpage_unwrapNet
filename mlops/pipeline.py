@@ -1,15 +1,15 @@
 """Entrada de la imagen Docker (también se puede usar fuera de ella).
 
-  pipeline.py upload <carpeta_dataset> [...]          sube versiones de dataset a dewarp_net_L / _R
+  pipeline.py upload <carpeta_dataset> [...]          sube versiones de dataset a bookpage_unwrapNet_L / _R
   pipeline.py fetch <nombre>[@huella] --out <dir>     descarga una versión
   pipeline.py run --side L --name cvc2_L_v3 [--dataset llibres_dataset_cvc_2_L[@huella]]
                   [--no-sheets] [--no-register] [--no-promote] [--data-dir DIR] [-- <args de train.py>]
 
 `run` hace, parando en el primer error:
   1. descarga de MLflow la versión del dataset (sin --dataset, la más reciente del lado)
-  2. train_tracked.py   entrenamiento, como run hijo de esa versión en dewarp_net_<side>
+  2. train_tracked.py   entrenamiento, como run hijo de esa versión en bookpage_unwrapNet_<side>
   3. eval_tracked.py    split val y, si el dataset lo tiene, test (evaluate.py con el teacher)
-  4. export_tracked.py --register   ONNX -> nueva versión de dewarp_net_<side>
+  4. export_tracked.py --register   ONNX -> nueva versión de bookpage_unwrapNet_<side>
   5. promote.promote_if_better      @champion solo si mejora (test/epe_refined; val/ si no hay test)
 """
 import argparse

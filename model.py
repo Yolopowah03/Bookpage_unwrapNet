@@ -36,7 +36,7 @@ def conv_bn_relu(cin, cout):
                                torch.nn.BatchNorm2d(cout), torch.nn.ReLU(inplace=True))
 
 
-class DewarpNet(torch.nn.Module):
+class BookpageUnwrapNet(torch.nn.Module):
 
     def __init__(self, backbone="resnet18", ctrl_grid=(16, 12), out_grid=(97, 65), pretrained=True,
                  head_channels=256):
@@ -73,11 +73,11 @@ class DewarpNet(torch.nn.Module):
 
 
 def load_model(ckpt_path, device="cuda"):
-    """A train.py checkpoint (best.pt / last.pt) as an eval-mode DewarpNet,
+    """A train.py checkpoint (best.pt / last.pt) as an eval-mode BookpageUnwrapNet,
     and its training config."""
     from common import LABEL_GRID
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     cfg = ckpt["config"]
-    net = DewarpNet(cfg["backbone"], tuple(cfg["ctrl_grid"]), LABEL_GRID, pretrained=False)
+    net = BookpageUnwrapNet(cfg["backbone"], tuple(cfg["ctrl_grid"]), LABEL_GRID, pretrained=False)
     net.load_state_dict(ckpt["model"])
     return net.to(device).eval(), cfg

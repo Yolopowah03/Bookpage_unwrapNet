@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lanza la imagen dewarp-mlops (mlops/pipeline.py) con los montajes que necesita.
+# Lanza la imagen bookpage-unwrap-mlops (mlops/pipeline.py) con los montajes que necesita.
 #
 #   mlops/docker_run.sh run --side L --name cvc2_L_v3 --gpu 2 [--dataset nombre[@huella]] [-- args de train.py]
 #   mlops/docker_run.sh upload /ruta/a/llibres_dataset_XXX_L [...]
@@ -12,14 +12,14 @@
 # fetch   monta la carpeta de --out.
 #
 # Variables (con su valor por defecto):
-#   IMAGE=dewarp-mlops:latest  NETWORK=mlops-net  MLFLOW_TRACKING_URI=http://mlflow:5000
-#   APP_DIR=<dewarp_net>/../App_llibres_claude_modificada_desktop  RUNS_DIR=<dewarp_net>/runs
+#   IMAGE=bookpage-unwrap-mlops:latest  NETWORK=mlops-net  MLFLOW_TRACKING_URI=http://mlflow:5000
+#   APP_DIR=<bookpage_unwrapNet>/../App_llibres_claude_modificada_desktop  RUNS_DIR=<bookpage_unwrapNet>/runs
 # Desde otra máquina, con túnel ssh -L 5000:127.0.0.1:5000 <usuario>@<servidor>:
 #   NETWORK=host MLFLOW_TRACKING_URI=http://localhost:5000 mlops/docker_run.sh upload <carpeta>
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-IMAGE=${IMAGE:-dewarp-mlops:latest}
+IMAGE=${IMAGE:-bookpage-unwrap-mlops:latest}
 NETWORK=${NETWORK:-mlops-net}
 URI=${MLFLOW_TRACKING_URI:-http://mlflow:5000}
 APP_DIR=${APP_DIR:-$(cd "$ROOT/.." && pwd)/App_llibres_claude_modificada_desktop}

@@ -2,7 +2,7 @@
 
   python mlops/fetch_dataset.py llibres_dataset_cvc_2_L --out /ruta/destino [--digest 1a2b3c4d5e6f]
 
-Busca el run padre de la versión en dewarp_net_L / dewarp_net_R (según el sufijo
+Busca el run padre de la versión en bookpage_unwrapNet_L / bookpage_unwrapNet_R (según el sufijo
 del nombre); sin --digest, la más reciente. Crea <out>/<name>/ con la carpeta
 procesada y, dentro, images/ con las fotos originales, y reescribe `source` en
 index.csv y meta/*.json para que apunten a images/. Así funcionan train.py /

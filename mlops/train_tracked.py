@@ -2,8 +2,8 @@
 
   python mlops/train_tracked.py --name cvc2_L_v2 --dataset data/llibres_dataset_cvc_2_L [args de train.py]
 
-El lado (L/R) sale del sufijo del dataset: el run va al experimento dewarp_net_L
-o dewarp_net_R como hijo del run padre de su versión de dataset.
+El lado (L/R) sale del sufijo del dataset: el run va al experimento bookpage_unwrapNet_L
+o bookpage_unwrapNet_R como hijo del run padre de su versión de dataset.
 """
 import argparse
 import csv

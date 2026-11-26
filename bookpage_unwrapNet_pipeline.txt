@@ -1,4 +1,4 @@
-cd /datatmp2/joan/aplicacio_llibres/dewarp_net
+cd /datatmp2/joan/aplicacio_llibres/bookpage_unwrapNet
 
 # 1. Dataset (ya hecho; vuelve a ejecutarlo cuando añadas fotos)
 python make_dataset.py "input_dir" --out "dataset"                   # por defecto ../llibres; acepta otras carpetas

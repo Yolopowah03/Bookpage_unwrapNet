@@ -1,6 +1,6 @@
 """Sube a MLflow los runs/ antiguos sin reentrenar. Idempotente: salta los que ya
-tienen mlflow_run_id.txt. Cada run va al experimento de su lado (dewarp_net_L /
-dewarp_net_R); los entrenados con datasets sin sufijo _L / _R se saltan.
+tienen mlflow_run_id.txt. Cada run va al experimento de su lado (bookpage_unwrapNet_L /
+bookpage_unwrapNet_R); los entrenados con datasets sin sufijo _L / _R se saltan.
 
   python mlops/backfill.py                        # todos
   python mlops/backfill.py llibres_dataset_cvc_2_L --with-model

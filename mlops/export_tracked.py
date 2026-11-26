@@ -2,7 +2,7 @@
 
   python mlops/export_tracked.py runs/cvc2_L_mlflow/best.pt --register
 
-Con --register crea una versión nueva del modelo de su lado: dewarp_net_L o dewarp_net_R.
+Con --register crea una versión nueva del modelo de su lado: bookpage_unwrapNet_L o bookpage_unwrapNet_R.
 """
 import argparse
 import json
@@ -18,7 +18,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ckpt")
     ap.add_argument("--opset", type=int, default=17)
-    ap.add_argument("--register", action="store_true", help="crea una versión nueva de dewarp_net_L / dewarp_net_R")
+    ap.add_argument("--register", action="store_true", help="crea una versión nueva de bookpage_unwrapNet_L / bookpage_unwrapNet_R")
     a = ap.parse_args()
     ckpt = (dm.ROOT / a.ckpt).resolve()
 
@@ -29,7 +29,7 @@ def main():
     if rc != 0:
         raise SystemExit(rc)
 
-    onnx_path = ckpt.parent / "dewarp_net.onnx"
+    onnx_path = ckpt.parent / "bookpage_unwrapNet.onnx"
     info = json.loads(onnx_path.with_suffix(".json").read_text())
     cfg = json.loads((ckpt.parent / "config.json").read_text())
     with mlflow.start_run(run_id=run_id):

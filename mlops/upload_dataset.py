@@ -1,5 +1,5 @@
 """Sube a MLflow la versión actual de uno o varios datasets, cada uno al
-experimento de su lado (dewarp_net_L / dewarp_net_R): un run padre con la
+experimento de su lado (bookpage_unwrapNet_L / bookpage_unwrapNet_R): un run padre con la
 carpeta procesada (dataset/) y las fotos originales (images/), más su copia en
 la pestaña Datasets. Si ya hay una versión con la misma huella, no sube nada.
 

@@ -1,7 +1,7 @@
-"""Exports the network part of a DewarpNet to ONNX, for onnxruntime or for
+"""Exports the network part of a BookpageUnwrapNet to ONNX, for onnxruntime or for
 the ONNX -> TFLite chain of App_llibres_claude_modificada_desktop/requirements-export.txt.
 
-  python export_onnx.py runs/first/best.pt            # -> runs/first/dewarp_net.onnx (+ .json)
+  python export_onnx.py runs/first/best.pt            # -> runs/first/bookpage_unwrapNet.onnx (+ .json)
 
 Only up to the control points: the B-spline decoder and the warp are a few
 lines anywhere (numpy, Kotlin, or the app's OpenGL mesh, whose vertices can be
@@ -46,7 +46,7 @@ class Exported(torch.nn.Module):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ckpt")
-    ap.add_argument("--out", default=None, help="default: dewarp_net.onnx next to the checkpoint")
+    ap.add_argument("--out", default=None, help="default: bookpage_unwrapNet.onnx next to the checkpoint")
     ap.add_argument("--opset", type=int, default=17)
     args = ap.parse_args()
 
@@ -59,7 +59,7 @@ def main():
     net, cfg = load_model(args.ckpt, "cpu")
     model = Exported(net).eval()
     h, w = cfg["input_size"]
-    out = Path(args.out) if args.out else Path(args.ckpt).parent / "dewarp_net.onnx"
+    out = Path(args.out) if args.out else Path(args.ckpt).parent / "bookpage_unwrapNet.onnx"
 
     dummy = torch.rand(1, 3, h, w)
     torch.onnx.export(model, (dummy,), str(out), input_names=["image"], output_names=["ctrl", "log_size"],
