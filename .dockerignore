@@ -1,0 +1,9 @@
+data/
+runs/
+.git/
+__pycache__/
+mlops/__pycache__/
+*.pt
+*.onnx
+*.log
+*.out
